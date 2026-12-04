@@ -7,9 +7,9 @@ Microsoft 365 Apps (ProPlus, 64 bit, Türkçe) kuran küçük bir Windows progra
 Program iki bölümden oluşur:
 
 **1 · Office dosyaları**
-- Hazır dosyaların sürümünü ve indirme tarihini gösterir; 45 günden eskiyse uyarır
+- Hazır dosyaların sürümünü ve indirme tarihini gösterir; açılışta Microsoft'taki son sürüme bakar, yeni sürüm varsa uyarır
 - **İndir:** Office Deployment Tool'u (setup.exe) ve Office dosyalarını (3-4 GB) programın klasörüne indirir
-- **Güncelle:** yeni sürüm varsa onu indirir, eski sürümü siler (aynı sürümse sadece eksikleri tamamlar)
+- **Güncelle:** önce Microsoft'taki son sürüme bakar; dosyalar zaten güncelse hiçbir şey indirmez. Yeni sürüm varsa onu indirir, eski sürümü siler
 - **Kontrol et:** dosyaların SHA-256 hash kodlarını indirme sırasında oluşturulan kayıtla karşılaştırır; bozuk ya da eksik dosyaları bulup sadece onları yeniden indirir
 
 **2 · Kurulum** (Microsoft 365 ProPlus, 64 bit, Türkçe)
