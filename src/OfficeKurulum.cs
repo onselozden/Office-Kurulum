@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("Office Kurulum")]
 [assembly: AssemblyCompany("Önsel Özden")]
 [assembly: AssemblyCopyright("Hazırlayan: Önsel Özden © 2026")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 class Program
 {
@@ -126,7 +126,7 @@ class AnaForm : Form
     readonly string klasor = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
     CheckBox[] kutular;
     Label lblImza, lblBaslik, lblAlt, lblSecim, lblKaynak, lblDurum;
-    Button btnKur;
+    Button btnKur, btnIndir;
     ProgressBar bar;
     Panel pnlKart;
     MenuStrip menu;
@@ -184,10 +184,15 @@ class AnaForm : Form
         lblKaynak = new Label { Location = new Point(20, y), Size = new Size(400, 22), Font = new Font("Segoe UI", 9f) };
         Controls.Add(lblKaynak);
 
-        btnKur = new Button { Text = "Kur", Location = new Point(20, y + 28), Size = new Size(400, 44), FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = Color.White, Cursor = Cursors.Hand };
+        btnKur = new Button { Text = "Kur", Location = new Point(20, y + 28), Size = new Size(250, 44), FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = Color.White, Cursor = Cursors.Hand };
         btnKur.FlatAppearance.BorderSize = 0;
-        btnKur.Click += delegate { Kur(); };
+        btnKur.Click += delegate { Baslat(false); };
         Controls.Add(btnKur);
+
+        btnIndir = new Button { Text = "İndir / Güncelle", Location = new Point(278, y + 28), Size = new Size(142, 44), FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 10f, FontStyle.Bold), Cursor = Cursors.Hand };
+        btnIndir.FlatAppearance.BorderSize = 1;
+        btnIndir.Click += delegate { Baslat(true); };
+        Controls.Add(btnIndir);
 
         bar = new ProgressBar { Location = new Point(20, y + 80), Size = new Size(400, 6), Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 0, Visible = false };
         Controls.Add(bar);
@@ -219,6 +224,8 @@ class AnaForm : Form
         lblSecim.ForeColor = t.Yazi;
         foreach (var k in kutular) k.ForeColor = t.Yazi;
         btnKur.BackColor = t.Vurgu;
+        btnIndir.BackColor = t.Kart; btnIndir.ForeColor = t.Yazi;
+        btnIndir.FlatAppearance.BorderColor = t.Vurgu;
         DurumRengi();
         KaynakRengi();
 
@@ -241,7 +248,7 @@ class AnaForm : Form
 
     void KaynakRengi()
     {
-        lblKaynak.ForeColor = (YerelVar && File.Exists(SetupYolu)) ? Color.FromArgb(22, 163, 74) : tema.Soluk;
+        lblKaynak.ForeColor = (YerelVar && File.Exists(SetupYolu)) ? (Eski() ? Color.FromArgb(217, 119, 6) : Color.FromArgb(22, 163, 74)) : tema.Soluk;
     }
 
     static string AyarOku()
@@ -298,10 +305,10 @@ class AnaForm : Form
             lblKaynak.Text = "⚠ Zip'in içinden çalıştırılıyor";
             hata = true;
             lblDurum.Text = "Önce zip'i bir klasöre çıkarın, sonra programı oradan açın.";
-            btnKur.Enabled = false;
+            btnKur.Enabled = false; btnIndir.Enabled = false;
         }
         else if (YerelVar && File.Exists(SetupYolu))
-            lblKaynak.Text = "✔ Kaynak: Office dosyaları hazır (offline kurulum)";
+            lblKaynak.Text = KaynakMetni();
         else
             lblKaynak.Text = "● Office dosyaları internetten indirilecek, sonra kurulacak";
         KaynakRengi();
@@ -331,16 +338,16 @@ class AnaForm : Form
         return sb.ToString();
     }
 
-    // ---------- Kurulum ----------
-    void Kur()
+    // ---------- Kurulum / İndirme ----------
+    void Baslat(bool sadeceIndir)
     {
-        if (!kutular.Any(k => k.Checked)) { MessageBox.Show("En az bir program seçin.", "Office Kurulum"); return; }
+        if (!sadeceIndir && !kutular.Any(k => k.Checked)) { MessageBox.Show("En az bir program seçin.", "Office Kurulum"); return; }
         hata = false; basari = false;
-        btnKur.Enabled = true;
+        btnKur.Enabled = true; btnIndir.Enabled = true;
         DosyaKontrol();
         if (!btnKur.Enabled) return;
 
-        if (!YerelVar && !KlasorUygun())
+        if ((sadeceIndir || !YerelVar) && !KlasorUygun())
         {
             var c = MessageBox.Show(
                 "Office dosyaları (yaklaşık 3-4 GB) bu programın bulunduğu klasöre indirilecek:\n\n" + klasor +
@@ -356,7 +363,7 @@ class AnaForm : Form
         string cfgKur = Path.Combine(calisma, "configuration.xml");
 
         calisiyor = true;
-        btnKur.Enabled = false;
+        btnKur.Enabled = false; btnIndir.Enabled = false;
         foreach (var k in kutular) k.Enabled = false;
         bar.Visible = true; bar.MarqueeAnimationSpeed = 30;
 
@@ -366,38 +373,58 @@ class AnaForm : Form
             int kod = -1; string err = null;
             try
             {
-                // 1) setup.exe yoksa indir
-                if (!File.Exists(setup))
+                // 1) setup.exe: yoksa indir, "İndir / Güncelle"de yenile
+                if (sadeceIndir || !File.Exists(setup))
                 {
                     Durum("setup.exe indiriliyor…");
-                    using (var wc = new WebClient())
+                    try
                     {
-                        wc.Headers.Add("User-Agent", "Mozilla/5.0");
-                        wc.DownloadFile("https://officecdn.microsoft.com/pr/wsus/setup.exe", setup + ".tmp");
+                        using (var wc = new WebClient())
+                        {
+                            wc.Headers.Add("User-Agent", "Mozilla/5.0");
+                            wc.DownloadFile("https://officecdn.microsoft.com/pr/wsus/setup.exe", setup + ".tmp");
+                        }
+                        if (File.Exists(setup)) { File.SetAttributes(setup, FileAttributes.Normal); File.Delete(setup); }
+                        File.Move(setup + ".tmp", setup);
+                        BeginInvoke((Action)Gizle);
                     }
-                    if (File.Exists(setup)) File.Delete(setup);
-                    File.Move(setup + ".tmp", setup);
-                    BeginInvoke((Action)Gizle);
+                    catch
+                    {
+                        try { File.Delete(setup + ".tmp"); } catch { }
+                        if (!File.Exists(setup)) throw;
+                    }
                 }
 
-                // 2) Office dosyaları yoksa indir
-                if (!YerelVar)
+                // 2) Office dosyaları: yoksa indir, "İndir / Güncelle"de en yeni sürüme güncelle
+                if (sadeceIndir || !YerelVar)
                 {
+                    string onceki = SonSurum();
                     File.WriteAllText(cfgIndir, XmlOlusturUI(true), new UTF8Encoding(false));
-                    Durum("Office dosyaları indiriliyor… (yaklaşık 3-4 GB)");
                     string off = Path.Combine(klasor, "Office");
+                    Durum(onceki == null ? "Office dosyaları indiriliyor… (yaklaşık 3-4 GB)" : "Yeni sürüm kontrol ediliyor…");
                     var psi = new ProcessStartInfo(setup, "/download \"" + cfgIndir + "\"") { UseShellExecute = false, WorkingDirectory = klasor, CreateNoWindow = true };
                     using (var p = Process.Start(psi))
                     {
                         while (!p.WaitForExit(2000))
-                            Durum("Office dosyaları indiriliyor… " + Boyut(off));
+                            Durum((onceki == null ? "Office dosyaları indiriliyor… " : "Güncelleme indiriliyor… ") + Boyut(off));
                         if (p.ExitCode != 0 || !YerelVar)
                         {
-                            BeginInvoke((Action)(() => Bitti(p.ExitCode == 0 ? -1 : p.ExitCode, p.ExitCode == 0 ? "Office dosyaları indirilemedi." : null)));
+                            int ec = p.ExitCode;
+                            BeginInvoke((Action)(() => Bitti(ec == 0 ? -1 : ec, ec == 0 ? "Office dosyaları indirilemedi." : null, true)));
                             return;
                         }
                     }
+                    EskileriSil();
                     BeginInvoke((Action)(() => { EngelKaldir(); Gizle(); KaynakGuncelle(); }));
+                    if (sadeceIndir)
+                    {
+                        string yeni = SonSurum();
+                        string m = (onceki != null && onceki == yeni) ? "✔ Office dosyaları zaten güncel. Sürüm " + yeni
+                                 : onceki == null ? "✔ Office dosyaları indirildi. Sürüm " + yeni
+                                 : "✔ Güncellendi: " + onceki + " → " + yeni;
+                        BeginInvoke((Action)(() => Bitti(0, null, true, m)));
+                        return;
+                    }
                 }
 
                 // 3) Kur
@@ -407,8 +434,83 @@ class AnaForm : Form
                 using (var p = Process.Start(psi2)) { p.WaitForExit(); kod = p.ExitCode; }
             }
             catch (Exception ex) { err = ex.Message; }
-            BeginInvoke((Action)(() => Bitti(kod, err)));
+            BeginInvoke((Action)(() => Bitti(kod, err, sadeceIndir)));
         }) { IsBackground = true }.Start();
+    }
+
+    // ---------- Sürüm ----------
+    string VeriKlasoru { get { return Path.Combine(klasor, "Office", "Data"); } }
+
+    string[] Surumler()
+    {
+        try
+        {
+            if (!Directory.Exists(VeriKlasoru)) return new string[0];
+            return Directory.GetDirectories(VeriKlasoru)
+                .Select(d => Path.GetFileName(d))
+                .Where(n => { Version v; return Version.TryParse(n, out v); })
+                .OrderBy(n => Version.Parse(n))
+                .ToArray();
+        }
+        catch { return new string[0]; }
+    }
+
+    string SonSurum()
+    {
+        var s = Surumler();
+        return s.Length == 0 ? null : s[s.Length - 1];
+    }
+
+    DateTime? SurumTarihi()
+    {
+        try
+        {
+            string s = SonSurum();
+            if (s == null) return null;
+            var fs = new DirectoryInfo(Path.Combine(VeriKlasoru, s)).GetFiles("*", SearchOption.AllDirectories);
+            if (fs.Length == 0) return Directory.GetLastWriteTime(Path.Combine(VeriKlasoru, s));
+            return fs.Max(f => f.LastWriteTime);
+        }
+        catch { return null; }
+    }
+
+    bool Eski()
+    {
+        var t = SurumTarihi();
+        return t.HasValue && (DateTime.Now - t.Value).TotalDays > 45;
+    }
+
+    string KaynakMetni()
+    {
+        string s = SonSurum();
+        var t = SurumTarihi();
+        string m = "✔ Office dosyaları hazır" + (s != null ? " · " + s : "") + (t.HasValue ? " · " + t.Value.ToString("dd.MM.yyyy") : "");
+        if (Eski()) m = "⚠ Office dosyaları eski (" + (t.HasValue ? t.Value.ToString("dd.MM.yyyy") : "") + ") · \"İndir / Güncelle\" ile yenileyin";
+        return m;
+    }
+
+    void EskileriSil()
+    {
+        var s = Surumler();
+        if (s.Length < 2) return;
+        string son = s[s.Length - 1];
+        Durum("Eski sürüm dosyaları siliniyor…");
+        foreach (var v in s.Take(s.Length - 1))
+        {
+            try
+            {
+                var di = new DirectoryInfo(Path.Combine(VeriKlasoru, v));
+                foreach (var f in di.GetFiles("*", SearchOption.AllDirectories)) f.Attributes = FileAttributes.Normal;
+                di.Delete(true);
+            }
+            catch { }
+            try
+            {
+                foreach (var f in Directory.GetFiles(VeriKlasoru, "*_" + v + ".cab"))
+                { File.SetAttributes(f, FileAttributes.Normal); File.Delete(f); }
+            }
+            catch { }
+        }
     }
 
     bool KlasorUygun()
@@ -441,7 +543,7 @@ class AnaForm : Form
 
     void KaynakGuncelle()
     {
-        lblKaynak.Text = "✔ Kaynak: Office dosyaları hazır (offline kurulum)";
+        lblKaynak.Text = KaynakMetni();
         KaynakRengi();
     }
 
@@ -458,16 +560,17 @@ class AnaForm : Form
         catch { return ""; }
     }
 
-    void Bitti(int kod, string err)
+    void Bitti(int kod, string err, bool sadeceIndir, string mesaj = null)
     {
         calisiyor = false;
         bar.MarqueeAnimationSpeed = 0; bar.Visible = false;
-        btnKur.Enabled = true;
+        btnKur.Enabled = true; btnIndir.Enabled = true;
         foreach (var k in kutular) k.Enabled = true;
         if (err != null) { hata = true; lblDurum.Text = "Hata: " + err; }
-        else if (kod == 0) { basari = true; lblDurum.Text = "✔ Kurulum tamamlandı."; }
-        else { hata = true; lblDurum.Text = "✖ Kurulum hata verdi. Çıkış kodu: " + kod + "\nAyrıntı: %temp% içindeki en yeni .log dosyası"; }
+        else if (kod == 0) { basari = true; lblDurum.Text = mesaj ?? (sadeceIndir ? "✔ İndirme tamamlandı." : "✔ Kurulum tamamlandı."); }
+        else { hata = true; lblDurum.Text = "✖ " + (sadeceIndir ? "İndirme" : "Kurulum") + " hata verdi. Çıkış kodu: " + kod + "\nAyrıntı: %temp% içindeki en yeni .log dosyası"; }
         DurumRengi();
+        KaynakRengi();
     }
 }
 
@@ -486,7 +589,7 @@ class HakkindaForm : Form
 
         var pb = new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 80), Location = new Point(130, 20) };
         var ad = new Label { Text = "Office Kurulum", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 108), Size = new Size(340, 28) };
-        var sur = new Label { Text = "Sürüm 1.2", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
+        var sur = new Label { Text = "Sürüm 1.3", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
         var haz = new Label { Text = "Hazırlayan: Önsel Özden", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 166), Size = new Size(340, 24) };
         var tamam = new Button { Text = "Tamam", DialogResult = DialogResult.OK, Size = new Size(100, 32), Location = new Point(120, 210), FlatStyle = FlatStyle.Flat, BackColor = t.Vurgu, ForeColor = Color.White };
         tamam.FlatAppearance.BorderSize = 0;
