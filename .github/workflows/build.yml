@@ -1,0 +1,41 @@
+name: Derle
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Logo
+        run: |
+          python -m pip install --quiet pillow
+          python assets/logo.py
+
+      - name: Exe derle
+        run: |
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /win32icon:assets\logo.ico /win32manifest:assets\app.manifest /resource:assets\logo96.png,logo96.png /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /out:Office-Kurulum.exe src\OfficeKurulum.cs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Compress-Archive -Path Office-Kurulum.exe -DestinationPath Office-Kurulum.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Office-Kurulum
+          path: Office-Kurulum.exe
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v1.2 *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create v1.2 --title "Office Kurulum v1.2" --notes "Office-Kurulum.zip dosyasını indir, boş bir klasöre çıkar, Office-Kurulum.exe'yi çalıştır."
+          }
+          gh release upload v1.2 Office-Kurulum.zip --clobber
