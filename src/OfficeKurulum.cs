@@ -7,6 +7,8 @@ using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Collections.Generic;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -15,8 +17,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("Office Kurulum")]
 [assembly: AssemblyCompany("Önsel Özden")]
 [assembly: AssemblyCopyright("Hazırlayan: Önsel Özden © 2026")]
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyFileVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyFileVersion("1.6.0.0")]
 
 class Program
 {
@@ -97,6 +99,12 @@ static class Logo
     }
     public static Icon Ikon()
     {
+        try
+        {
+            var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.ico");
+            if (s != null) return new Icon(s);
+        }
+        catch { }
         try { return Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { return null; }
     }
 }
@@ -127,7 +135,9 @@ class AnaForm : Form
     readonly string klasor = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
     CheckBox[] kutular;
     Label lblImza, lblBaslik, lblAlt, lblSecim, lblKaynak, lblDurum;
-    YuvarlakButon btnKur, btnIndirKur, btnGuncelleKur, btnIndir, btnGuncelle, btnBastan;
+    YuvarlakButon btnKur, btnIndir, btnGuncelle, btnBastan;
+    Anahtar chkOtomatik;
+    Label lblOtomatik;
     Panel pnlDosya;
     Label lblDosya;
     ProgressBar bar;
@@ -143,7 +153,7 @@ class AnaForm : Form
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(440, 530);
+        ClientSize = new Size(440, 520);
         Font = new Font("Segoe UI", 10f);
         var ik = Logo.Ikon(); if (ik != null) Icon = ik;
 
@@ -176,15 +186,15 @@ class AnaForm : Form
         lblKaynak = new Label { Location = new Point(14, 34), Size = new Size(376, 20), Font = new Font("Segoe UI", 9f), BackColor = Color.Transparent };
         btnIndir = IkincilButon("İndir", new Point(12, 62), 120);
         btnGuncelle = IkincilButon("Güncelle", new Point(140, 62), 120);
-        btnBastan = IkincilButon("Baştan indir", new Point(268, 62), 120);
+        btnBastan = IkincilButon("Kontrol et", new Point(268, 62), 120);
         btnIndir.Click += delegate { Baslat(true, false, false); };
         btnGuncelle.Click += delegate { Baslat(true, true, false); };
-        btnBastan.Click += delegate { Baslat(true, false, true); };
+        btnBastan.Click += delegate { Kontrol(); };
         pnlDosya.Controls.AddRange(new Control[] { lblDosya, lblKaynak, btnIndir, btnGuncelle, btnBastan });
         Controls.Add(pnlDosya);
 
         // 2) Kurulum kartı
-        pnlKart = new Panel { Location = new Point(20, y0 + 188), Size = new Size(400, 236) };
+        pnlKart = new Panel { Location = new Point(20, y0 + 188), Size = new Size(400, 226) };
         lblSecim = new Label { Text = "2 · Kurulum", Font = new Font("Segoe UI", 10f, FontStyle.Bold), Location = new Point(12, 10), AutoSize = true, BackColor = Color.Transparent };
         pnlKart.Controls.Add(lblSecim);
         kutular = new CheckBox[Uygulamalar.Length];
@@ -194,16 +204,16 @@ class AnaForm : Form
             kutular[i] = new CheckBox { Text = Uygulamalar[i].Ad, Checked = Uygulamalar[i].Varsayilan, AutoSize = true, Location = new Point(16 + sut * 190, 38 + sat * 26), BackColor = Color.Transparent };
             pnlKart.Controls.Add(kutular[i]);
         }
-        btnKur = AnaButon("Kur", new Point(12, 178), 120);
-        btnGuncelleKur = AnaButon("Güncelle ve kur", new Point(140, 178), 120);
-        btnIndirKur = AnaButon("İndir ve kur", new Point(268, 178), 120);
+        btnKur = AnaButon("Kur", new Point(12, 172), 130);
         btnKur.Click += delegate { Baslat(false, false, false); };
-        btnGuncelleKur.Click += delegate { Baslat(false, true, false); };
-        btnIndirKur.Click += delegate { Baslat(false, false, false); };
-        pnlKart.Controls.AddRange(new Control[] { btnKur, btnGuncelleKur, btnIndirKur });
+        chkOtomatik = new Anahtar { Location = new Point(160, 182), Checked = OtomatikOku() };
+        lblOtomatik = new Label { Text = "İndirme / güncelleme bitince\notomatik kur", AutoSize = true, Location = new Point(204, 175), BackColor = Color.Transparent, Font = new Font("Segoe UI", 9f), Cursor = Cursors.Hand };
+        lblOtomatik.Click += delegate { if (chkOtomatik.Enabled) chkOtomatik.Checked = !chkOtomatik.Checked; };
+        chkOtomatik.CheckedChanged += delegate { OtomatikYaz(chkOtomatik.Checked); };
+        pnlKart.Controls.AddRange(new Control[] { btnKur, chkOtomatik, lblOtomatik });
         Controls.Add(pnlKart);
 
-        int y = y0 + 434;
+        int y = y0 + 424;
         bar = new ProgressBar { Location = new Point(20, y), Size = new Size(400, 6), Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 0, Visible = false };
         Controls.Add(bar);
 
@@ -244,7 +254,7 @@ class AnaForm : Form
         Color pasifYazi = koyu ? Color.FromArgb(95, 103, 117) : Color.FromArgb(155, 162, 175);
         Color ikinciZemin = koyu ? Color.FromArgb(27, 38, 58) : Color.FromArgb(226, 235, 255);
         Color ikinciYazi = koyu ? Color.FromArgb(90, 150, 255) : t.Vurgu;
-        foreach (var b in new[] { btnKur, btnGuncelleKur, btnIndirKur })
+        foreach (var b in new[] { btnKur })
         {
             b.Zemin = b.Enabled ? t.Vurgu : pasifZemin;
             b.Yazi = b.Enabled ? Color.White : pasifYazi;
@@ -258,7 +268,7 @@ class AnaForm : Form
         }
     }
 
-    YuvarlakButon[] Butonlar { get { return new[] { btnKur, btnGuncelleKur, btnIndirKur, btnIndir, btnGuncelle, btnBastan }; } }
+    YuvarlakButon[] Butonlar { get { return new[] { btnKur, btnIndir, btnGuncelle, btnBastan }; } }
 
     // ---------- Tema ----------
     void TemaUygula(Tema t, bool kaydet)
@@ -271,6 +281,10 @@ class AnaForm : Form
         pnlKart.BackColor = t.Kart;
         lblSecim.ForeColor = t.Yazi;
         foreach (var k in kutular) k.ForeColor = t.Yazi;
+        lblOtomatik.ForeColor = t.Yazi;
+        chkOtomatik.Acik = t.Vurgu;
+        chkOtomatik.Kapali = t == Tema.Koyu ? Color.FromArgb(60, 66, 78) : Color.FromArgb(200, 205, 214);
+        chkOtomatik.Invalidate();
         pnlDosya.BackColor = t.Kart;
         lblDosya.ForeColor = t.Yazi;
         ButonRenkleri();
@@ -297,6 +311,16 @@ class AnaForm : Form
     void KaynakRengi()
     {
         lblKaynak.ForeColor = (YerelVar && File.Exists(SetupYolu)) ? (Eski() ? Color.FromArgb(217, 119, 6) : Color.FromArgb(22, 163, 74)) : tema.Soluk;
+    }
+
+    static readonly string OtoYolu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OfficeKurulum", "otomatik.txt");
+    static bool OtomatikOku()
+    {
+        try { return !File.Exists(OtoYolu) || File.ReadAllText(OtoYolu).Trim() != "0"; } catch { return true; }
+    }
+    static void OtomatikYaz(bool v)
+    {
+        try { Directory.CreateDirectory(Path.GetDirectoryName(OtoYolu)); File.WriteAllText(OtoYolu, v ? "1" : "0"); } catch { }
     }
 
     static string AyarOku()
@@ -365,11 +389,12 @@ class AnaForm : Form
         DurumRengi();
     }
 
-    string XmlOlustur(bool indirme)
+    string XmlOlustur(bool indirme, string surum = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("<Configuration>");
         sb.Append("  <Add OfficeClientEdition=\"64\" Channel=\"Current\"");
+        if (surum != null) sb.Append(" Version=\"" + surum + "\"");
         if (indirme) sb.Append(" SourcePath=\"" + System.Security.SecurityElement.Escape(klasor) + "\"");
         else if (YerelVar) sb.Append(" SourcePath=\"" + System.Security.SecurityElement.Escape(klasor) + "\" AllowCdnFallback=\"TRUE\"");
         sb.AppendLine(">");
@@ -392,9 +417,9 @@ class AnaForm : Form
     void SecenekDurumu()
     {
         bool var = YerelVar && File.Exists(SetupYolu);
-        btnIndir.Enabled = !var; btnIndirKur.Enabled = !var;
+        btnIndir.Enabled = !var;
         btnGuncelle.Enabled = var; btnBastan.Enabled = var;
-        btnKur.Enabled = var; btnGuncelleKur.Enabled = var;
+        btnKur.Enabled = var;
     }
 
     void Baslat(bool sadeceIndir, bool guncelle, bool bastan)
@@ -423,12 +448,17 @@ class AnaForm : Form
 
         calisiyor = true;
         foreach (var b in Butonlar) b.Enabled = false;
-        foreach (var k in kutular) k.Enabled = false;
+        if (!sadeceIndir)
+        {
+            foreach (var k in kutular) k.Enabled = false;
+            chkOtomatik.Enabled = false;
+        }
         bar.Visible = true; bar.MarqueeAnimationSpeed = 30;
 
         string setup = SetupYolu;
         new Thread(() =>
         {
+            bool otomatik = false;
             int kod = -1; string err = null;
             try
             {
@@ -487,13 +517,26 @@ class AnaForm : Form
                         }
                     }
                     EskileriSil();
+                    KayitYaz();
                     BeginInvoke((Action)(() => { EngelKaldir(); Gizle(); KaynakGuncelle(); }));
                     if (sadeceIndir)
+                    {
+                        // Karar indirme bittiği an verilir: anahtar o anda açıksa kurulum başlar
+                        bool anahtar = false, secim = false;
+                        Invoke((Action)(() => { anahtar = chkOtomatik.Checked; secim = kutular.Any(k => k.Checked); }));
+                        otomatik = anahtar && secim;
+                        if (otomatik)
+                            Invoke((Action)(() => { foreach (var k in kutular) k.Enabled = false; chkOtomatik.Enabled = false; }));
+                    }
+                    if (sadeceIndir && !otomatik)
                     {
                         string yeni = SonSurum();
                         string m = (onceki != null && onceki == yeni) ? "✔ Office dosyaları zaten güncel. Sürüm " + yeni
                                  : onceki == null ? "✔ Office dosyaları indirildi. Sürüm " + yeni
                                  : "✔ Güncellendi: " + onceki + " → " + yeni;
+                        bool anahtarAcik = false;
+                        Invoke((Action)(() => anahtarAcik = chkOtomatik.Checked));
+                        if (anahtarAcik) m += "\nProgram seçilmediği için kurulum yapılmadı.";
                         BeginInvoke((Action)(() => Bitti(0, null, true, m)));
                         return;
                     }
@@ -506,7 +549,130 @@ class AnaForm : Form
                 using (var p = Process.Start(psi2)) { p.WaitForExit(); kod = p.ExitCode; }
             }
             catch (Exception ex) { err = ex.Message; }
-            BeginInvoke((Action)(() => Bitti(kod, err, sadeceIndir)));
+            BeginInvoke((Action)(() => Bitti(kod, err, sadeceIndir && !otomatik)));
+        }) { IsBackground = true }.Start();
+    }
+
+    // ---------- Hash kontrolü ----------
+    string KayitYolu { get { return Path.Combine(klasor, "Office", "kontrol.sha256"); } }
+
+    static string Hash(string yol)
+    {
+        using (var sha = SHA256.Create())
+        using (var f = File.OpenRead(yol))
+            return BitConverter.ToString(sha.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+    }
+
+    List<string> OfficeDosyalari()
+    {
+        string off = Path.Combine(klasor, "Office");
+        return Directory.GetFiles(off, "*", SearchOption.AllDirectories)
+            .Where(f => !string.Equals(f, KayitYolu, StringComparison.OrdinalIgnoreCase))
+            .Select(f => f.Substring(off.Length + 1))
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    // Arka plan iş parçacığında çağrılır
+    void KayitYaz()
+    {
+        string off = Path.Combine(klasor, "Office");
+        var dosyalar = OfficeDosyalari();
+        long toplam = dosyalar.Sum(f => new FileInfo(Path.Combine(off, f)).Length), biten = 0;
+        var sb = new StringBuilder();
+        foreach (var f in dosyalar)
+        {
+            string tam = Path.Combine(off, f);
+            Durum("Doğrulama kaydı hazırlanıyor… %" + (toplam == 0 ? 100 : biten * 100 / toplam));
+            sb.AppendLine(Hash(tam) + "  " + new FileInfo(tam).Length + "  " + f);
+            biten += new FileInfo(tam).Length;
+        }
+        if (File.Exists(KayitYolu)) File.SetAttributes(KayitYolu, FileAttributes.Normal);
+        File.WriteAllText(KayitYolu, sb.ToString(), new UTF8Encoding(false));
+        File.SetAttributes(KayitYolu, FileAttributes.Hidden);
+    }
+
+    bool Sor(string metin)
+    {
+        return (bool)Invoke((Func<bool>)(() => MessageBox.Show(this, metin, "Office Kurulum", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes));
+    }
+
+    void Kontrol()
+    {
+        hata = false; basari = false;
+        DosyaKontrol();
+        if (!YerelVar) return;
+        calisiyor = true;
+        foreach (var b in Butonlar) b.Enabled = false;
+        foreach (var k in kutular) k.Enabled = false;
+        chkOtomatik.Enabled = false;
+        bar.Visible = true; bar.MarqueeAnimationSpeed = 30;
+
+        new Thread(() =>
+        {
+            try
+            {
+                string off = Path.Combine(klasor, "Office");
+                var bozuk = new List<string>();
+                int adet = 0;
+                if (!File.Exists(KayitYolu))
+                {
+                    if (!Sor("Bu dosyalar için doğrulama kaydı yok (programın eski sürümüyle ya da elle indirilmiş).\n\nEksik dosyalar tamamlanıp doğrulama kaydı oluşturulsun mu?"))
+                    { BeginInvoke((Action)(() => Bitti(0, null, true, "Kontrol iptal edildi."))); return; }
+                }
+                else
+                {
+                    var satirlar = File.ReadAllLines(KayitYolu).Where(l => l.Trim().Length > 0).ToList();
+                    long toplam = 0;
+                    foreach (var l in satirlar) { var p = l.Split(new[] { "  " }, 3, StringSplitOptions.None); long n; if (p.Length == 3 && long.TryParse(p[1], out n)) toplam += n; }
+                    long biten = 0;
+                    foreach (var l in satirlar)
+                    {
+                        var p = l.Split(new[] { "  " }, 3, StringSplitOptions.None);
+                        if (p.Length != 3) continue;
+                        adet++;
+                        string tam = Path.Combine(off, p[2]);
+                        Durum("Dosyalar kontrol ediliyor… %" + (toplam == 0 ? 100 : biten * 100 / toplam) + "  (" + adet + "/" + satirlar.Count + ")");
+                        long boyut; long.TryParse(p[1], out boyut);
+                        if (!File.Exists(tam) || new FileInfo(tam).Length != boyut || Hash(tam) != p[0]) bozuk.Add(p[2]);
+                        biten += boyut;
+                    }
+                    if (bozuk.Count == 0)
+                    {
+                        string m = "✔ Tüm dosyalar sağlam (" + adet + " dosya).";
+                        BeginInvoke((Action)(() => Bitti(0, null, true, m)));
+                        return;
+                    }
+                    string liste = string.Join("\n", bozuk.Take(8).ToArray()) + (bozuk.Count > 8 ? "\n…" : "");
+                    if (!Sor(bozuk.Count + " dosya bozuk ya da eksik:\n\n" + liste + "\n\nSadece bu dosyalar yeniden indirilsin mi?"))
+                    {
+                        string m = "✖ " + bozuk.Count + " dosya bozuk ya da eksik. Onarılmadı.";
+                        BeginInvoke((Action)(() => { Bitti(0, null, true, m); hata = true; basari = false; DurumRengi(); }));
+                        return;
+                    }
+                    foreach (var b in bozuk)
+                    {
+                        string tam = Path.Combine(off, b);
+                        try { if (File.Exists(tam)) { File.SetAttributes(tam, FileAttributes.Normal); File.Delete(tam); } } catch { }
+                    }
+                }
+
+                // Eksikleri aynı sürümden tamamla
+                string surum = SonSurum();
+                if (!File.Exists(SetupYolu)) throw new Exception("setup.exe bulunamadı.");
+                string calisma = Path.Combine(Path.GetTempPath(), "OfficeKurulum");
+                Directory.CreateDirectory(calisma);
+                string cfg = Path.Combine(calisma, "onar.xml");
+                File.WriteAllText(cfg, XmlOlusturUI(true, surum), new UTF8Encoding(false));
+                Durum("Eksik dosyalar indiriliyor…");
+                var psi = new ProcessStartInfo(SetupYolu, "/download \"" + cfg + "\"") { UseShellExecute = false, WorkingDirectory = klasor, CreateNoWindow = true };
+                int kod;
+                using (var p = Process.Start(psi)) { while (!p.WaitForExit(2000)) Durum("Eksik dosyalar indiriliyor… " + Boyut(off)); kod = p.ExitCode; }
+                if (kod != 0) { BeginInvoke((Action)(() => Bitti(kod, null, true))); return; }
+                KayitYaz();
+                string son = bozuk.Count > 0 ? "✔ " + bozuk.Count + " dosya onarıldı, doğrulama kaydı güncellendi." : "✔ Eksikler tamamlandı, doğrulama kaydı oluşturuldu.";
+                BeginInvoke((Action)(() => { EngelKaldir(); Gizle(); KaynakGuncelle(); Bitti(0, null, true, son); }));
+            }
+            catch (Exception ex) { string e = ex.Message; BeginInvoke((Action)(() => Bitti(-1, e, true))); }
         }) { IsBackground = true }.Start();
     }
 
@@ -603,9 +769,9 @@ class AnaForm : Form
         catch { return true; }
     }
 
-    string XmlOlusturUI(bool indirme)
+    string XmlOlusturUI(bool indirme, string surum = null)
     {
-        return (string)Invoke((Func<string>)(() => XmlOlustur(indirme)));
+        return (string)Invoke((Func<string>)(() => XmlOlustur(indirme, surum)));
     }
 
     void Durum(string m)
@@ -637,12 +803,54 @@ class AnaForm : Form
         calisiyor = false;
         bar.MarqueeAnimationSpeed = 0; bar.Visible = false;
         foreach (var k in kutular) k.Enabled = true;
+        chkOtomatik.Enabled = true;
         SecenekDurumu();
         if (err != null) { hata = true; lblDurum.Text = "Hata: " + err; }
         else if (kod == 0) { basari = true; lblDurum.Text = mesaj ?? (sadeceIndir ? "✔ İndirme tamamlandı." : "✔ Kurulum tamamlandı."); }
         else { hata = true; lblDurum.Text = "✖ " + (sadeceIndir ? "İndirme" : "Kurulum") + " hata verdi. Çıkış kodu: " + kod + "\nAyrıntı: %temp% içindeki en yeni .log dosyası"; }
         DurumRengi();
         KaynakRengi();
+    }
+}
+
+class Anahtar : Control
+{
+    bool deger;
+    public Color Acik = Color.FromArgb(10, 92, 255), Kapali = Color.FromArgb(200, 205, 214);
+    public event EventHandler CheckedChanged;
+    public bool Checked
+    {
+        get { return deger; }
+        set { if (deger == value) return; deger = value; Invalidate(); if (CheckedChanged != null) CheckedChanged(this, EventArgs.Empty); }
+    }
+
+    public Anahtar()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        Size = new Size(38, 22);
+        Cursor = Cursors.Hand;
+    }
+
+    protected override void OnClick(EventArgs e) { if (Enabled) Checked = !Checked; base.OnClick(e); }
+    protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Parent != null ? Parent.BackColor : BackColor);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        float w = Width - 1, h = Height - 1;
+        Color z = deger ? Acik : Kapali;
+        if (!Enabled) z = Color.FromArgb(120, z);
+        using (var yol = new GraphicsPath())
+        {
+            yol.AddArc(0, 0, h, h, 90, 180);
+            yol.AddArc(w - h, 0, h, h, 270, 180);
+            yol.CloseFigure();
+            using (var f = new SolidBrush(z)) g.FillPath(f, yol);
+        }
+        float d = h - 6, x = deger ? w - h + 3 : 3;
+        using (var f = new SolidBrush(Color.White)) g.FillEllipse(f, x, 3, d, d);
     }
 }
 
@@ -713,7 +921,7 @@ class HakkindaForm : Form
 
         var pb = new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 80), Location = new Point(130, 20) };
         var ad = new Label { Text = "Office Kurulum", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 108), Size = new Size(340, 28) };
-        var sur = new Label { Text = "Sürüm 1.5", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
+        var sur = new Label { Text = "Sürüm 1.6", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
         var haz = new Label { Text = "Hazırlayan: Önsel Özden", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 166), Size = new Size(340, 24) };
         var tamam = new Button { Text = "Tamam", DialogResult = DialogResult.OK, Size = new Size(100, 32), Location = new Point(120, 210), FlatStyle = FlatStyle.Flat, BackColor = t.Vurgu, ForeColor = Color.White };
         tamam.FlatAppearance.BorderSize = 0;

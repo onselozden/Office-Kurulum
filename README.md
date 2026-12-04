@@ -9,14 +9,13 @@ Program iki bölümden oluşur:
 **1 · Office dosyaları**
 - Hazır dosyaların sürümünü ve indirme tarihini gösterir; 45 günden eskiyse uyarır
 - **İndir:** Office Deployment Tool'u (setup.exe) ve Office dosyalarını (3-4 GB) programın klasörüne indirir
-- **Güncelle:** dosyaları en yeni sürüme günceller, eski sürümü siler
-- **Baştan indir:** mevcut dosyaları silip yeniden indirir
+- **Güncelle:** yeni sürüm varsa onu indirir, eski sürümü siler (aynı sürümse sadece eksikleri tamamlar)
+- **Kontrol et:** dosyaların SHA-256 hash kodlarını indirme sırasında oluşturulan kayıtla karşılaştırır; bozuk ya da eksik dosyaları bulup sadece onları yeniden indirir
 
 **2 · Kurulum** (Microsoft 365 ProPlus, 64 bit, Türkçe)
 - Kurulacak programlar seçilir (varsayılan: Word, Excel, PowerPoint, Outlook)
 - **Kur:** hazır dosyalardan offline kurar
-- **Güncelle ve kur:** önce dosyaları günceller, sonra kurar
-- **İndir ve kur:** dosyalar yoksa indirir, sonra kurar
+- **Otomatik kur** anahtarı: açıksa İndir / Güncelle bitince kurulum kendiliğinden başlar. İndirme sürerken de açılıp kapatılabilir; karar indirme bittiği an verilir
 
 Diğer:
 - İnen dosyalar klasörde gizli kalır; aynı klasörden sonraki kurulumlar internetsiz yapılır
@@ -37,7 +36,7 @@ Exe, her güncellemede GitHub Actions ile otomatik derlenir. Elle derlemek için
 
 ~~~
 python assets\logo.py
-C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /codepage:65001 /win32icon:assets\logo.ico /win32manifest:assets\app.manifest /resource:assets\logo96.png,logo96.png /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /out:Office-Kurulum.exe src\OfficeKurulum.cs
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /codepage:65001 /win32icon:assets\logo.ico /win32manifest:assets\app.manifest /resource:assets\logo96.png,logo96.png /resource:assets\logo.ico,logo.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /out:Office-Kurulum.exe src\OfficeKurulum.cs
 ~~~
 
 ## Hazırlayan

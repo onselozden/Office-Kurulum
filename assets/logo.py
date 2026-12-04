@@ -27,5 +27,34 @@ def c(t, cx, cy, size):
 c('O', 330, 330, 520)
 c('365', 694, 700, 300)
 im.save(os.path.join(here, 'logo.png'))
-im.save(os.path.join(here, 'logo.ico'), sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+
+# ICO: küçük boyutlar BMP (Windows pencere/görev çubuğu için şart), 256 PNG
+import io, struct
+def bmp_girdi(img):
+    w, h = img.size
+    px = img.convert('RGBA').load()
+    xor = bytearray()
+    for y in range(h - 1, -1, -1):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            xor += bytes((b, g, r, a))
+    satir = ((w + 31) // 32) * 4
+    and_mask = bytes(satir * h)
+    bas = struct.pack('<IiiHHIIiiII', 40, w, h * 2, 1, 32, 0, len(xor) + len(and_mask), 0, 0, 0, 0)
+    return bas + bytes(xor) + and_mask
+girdiler = []
+for n in (16, 20, 24, 32, 40, 48, 64, 128, 256):
+    k = im.resize((n, n), Image.LANCZOS)
+    if n == 256:
+        bio = io.BytesIO(); k.save(bio, 'PNG'); veri = bio.getvalue()
+    else:
+        veri = bmp_girdi(k)
+    girdiler.append((n, veri))
+ust = struct.pack('<HHH', 0, 1, len(girdiler))
+ofs = 6 + 16 * len(girdiler)
+dizin = b''; govde = b''
+for n, veri in girdiler:
+    dizin += struct.pack('<BBBBHHII', n % 256, n % 256, 0, 0, 1, 32, len(veri), ofs + len(govde))
+    govde += veri
+open(os.path.join(here, 'logo.ico'), 'wb').write(ust + dizin + govde)
 im.resize((96, 96), Image.LANCZOS).save(os.path.join(here, 'logo96.png'))

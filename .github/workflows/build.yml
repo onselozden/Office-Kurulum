@@ -21,7 +21,7 @@ jobs:
 
       - name: Exe derle
         run: |
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /win32icon:assets\logo.ico /win32manifest:assets\app.manifest /resource:assets\logo96.png,logo96.png /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /out:Office-Kurulum.exe src\OfficeKurulum.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /codepage:65001 /win32icon:assets\logo.ico /win32manifest:assets\app.manifest /resource:assets\logo96.png,logo96.png /resource:assets\logo.ico,logo.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /out:Office-Kurulum.exe src\OfficeKurulum.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Compress-Archive -Path Office-Kurulum.exe -DestinationPath Office-Kurulum.zip -Force
 
@@ -34,8 +34,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v1.5 *> $null
+          gh release view v1.6 *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create v1.5 --title "Office Kurulum v1.5" --notes "Office-Kurulum.zip dosyasını indir, boş bir klasöre çıkar, Office-Kurulum.exe'yi çalıştır."
+            gh release create v1.6 --title "Office Kurulum v1.6" --notes "Office-Kurulum.zip dosyasını indir, boş bir klasöre çıkar, Office-Kurulum.exe'yi çalıştır."
           }
-          gh release upload v1.5 Office-Kurulum.zip --clobber
+          gh release upload v1.6 Office-Kurulum.zip --clobber
