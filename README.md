@@ -7,7 +7,8 @@ Microsoft 365 Apps (ProPlus, 64 bit, Türkçe) kuran küçük bir Windows progra
 - Kurulacak programlar seçilir (varsayılan: Word, Excel, PowerPoint, Outlook)
 - Tek başına indirilince Office Deployment Tool'u (setup.exe) ve Office dosyalarını (3-4 GB) kendi klasörüne indirir, sonra **offline** kurar
 - İnen dosyalar klasörde kalır; aynı klasörden sonraki kurulumlar internetsiz yapılır
-- **İndir / Güncelle** butonu: kurulum yapmadan sadece Office dosyalarını indirir; dosyalar eskiyse en yeni sürüme günceller ve eski sürümü siler
+- **İndir** butonu: kurulum yapmadan sadece Office dosyalarını indirir (dosyalar yoksa)
+- **Güncelle** butonu: indirilmiş dosyaları en yeni sürüme günceller, eski sürümü siler
 - Office dosyaları 45 günden eskiyse uyarır, hazır dosyaların sürümünü ve tarihini gösterir
 - setup.exe ve Office klasörü gizlenir, kullanıcı sadece programı görür
 - Program başka dosyaların olduğu bir klasördeyse (Masaüstü, İndirilenler) indirmeden önce uyarır

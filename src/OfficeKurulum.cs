@@ -14,8 +14,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("Office Kurulum")]
 [assembly: AssemblyCompany("Önsel Özden")]
 [assembly: AssemblyCopyright("Hazırlayan: Önsel Özden © 2026")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 class Program
 {
@@ -126,7 +126,7 @@ class AnaForm : Form
     readonly string klasor = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
     CheckBox[] kutular;
     Label lblImza, lblBaslik, lblAlt, lblSecim, lblKaynak, lblDurum;
-    Button btnKur, btnIndir;
+    Button btnKur, btnIndir, btnGuncelle;
     ProgressBar bar;
     Panel pnlKart;
     MenuStrip menu;
@@ -184,15 +184,20 @@ class AnaForm : Form
         lblKaynak = new Label { Location = new Point(20, y), Size = new Size(400, 22), Font = new Font("Segoe UI", 9f) };
         Controls.Add(lblKaynak);
 
-        btnKur = new Button { Text = "Kur", Location = new Point(20, y + 28), Size = new Size(250, 44), FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = Color.White, Cursor = Cursors.Hand };
+        btnKur = new Button { Text = "Kur", Location = new Point(20, y + 28), Size = new Size(188, 44), FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = Color.White, Cursor = Cursors.Hand };
         btnKur.FlatAppearance.BorderSize = 0;
-        btnKur.Click += delegate { Baslat(false); };
+        btnKur.Click += delegate { Baslat(false, false); };
         Controls.Add(btnKur);
 
-        btnIndir = new Button { Text = "İndir / Güncelle", Location = new Point(278, y + 28), Size = new Size(142, 44), FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 10f, FontStyle.Bold), Cursor = Cursors.Hand };
+        btnIndir = new Button { Text = "İndir", Location = new Point(214, y + 28), Size = new Size(100, 44), FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 10f, FontStyle.Bold), Cursor = Cursors.Hand };
         btnIndir.FlatAppearance.BorderSize = 1;
-        btnIndir.Click += delegate { Baslat(true); };
+        btnIndir.Click += delegate { Baslat(true, false); };
         Controls.Add(btnIndir);
+
+        btnGuncelle = new Button { Text = "Güncelle", Location = new Point(320, y + 28), Size = new Size(100, 44), FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 10f, FontStyle.Bold), Cursor = Cursors.Hand };
+        btnGuncelle.FlatAppearance.BorderSize = 1;
+        btnGuncelle.Click += delegate { Baslat(true, true); };
+        Controls.Add(btnGuncelle);
 
         bar = new ProgressBar { Location = new Point(20, y + 80), Size = new Size(400, 6), Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 0, Visible = false };
         Controls.Add(bar);
@@ -226,6 +231,8 @@ class AnaForm : Form
         btnKur.BackColor = t.Vurgu;
         btnIndir.BackColor = t.Kart; btnIndir.ForeColor = t.Yazi;
         btnIndir.FlatAppearance.BorderColor = t.Vurgu;
+        btnGuncelle.BackColor = t.Kart; btnGuncelle.ForeColor = t.Yazi;
+        btnGuncelle.FlatAppearance.BorderColor = t.Vurgu;
         DurumRengi();
         KaynakRengi();
 
@@ -305,12 +312,14 @@ class AnaForm : Form
             lblKaynak.Text = "⚠ Zip'in içinden çalıştırılıyor";
             hata = true;
             lblDurum.Text = "Önce zip'i bir klasöre çıkarın, sonra programı oradan açın.";
-            btnKur.Enabled = false; btnIndir.Enabled = false;
+            btnKur.Enabled = false; btnIndir.Enabled = false; btnGuncelle.Enabled = false;
+            return;
         }
         else if (YerelVar && File.Exists(SetupYolu))
             lblKaynak.Text = KaynakMetni();
         else
             lblKaynak.Text = "● Office dosyaları internetten indirilecek, sonra kurulacak";
+        if (!calisiyor) { btnIndir.Enabled = !YerelVar; btnGuncelle.Enabled = YerelVar; }
         KaynakRengi();
         DurumRengi();
     }
@@ -339,15 +348,15 @@ class AnaForm : Form
     }
 
     // ---------- Kurulum / İndirme ----------
-    void Baslat(bool sadeceIndir)
+    void Baslat(bool sadeceIndir, bool guncelle)
     {
         if (!sadeceIndir && !kutular.Any(k => k.Checked)) { MessageBox.Show("En az bir program seçin.", "Office Kurulum"); return; }
         hata = false; basari = false;
-        btnKur.Enabled = true; btnIndir.Enabled = true;
+        btnKur.Enabled = true;
         DosyaKontrol();
         if (!btnKur.Enabled) return;
 
-        if ((sadeceIndir || !YerelVar) && !KlasorUygun())
+        if (!YerelVar && !KlasorUygun())
         {
             var c = MessageBox.Show(
                 "Office dosyaları (yaklaşık 3-4 GB) bu programın bulunduğu klasöre indirilecek:\n\n" + klasor +
@@ -363,7 +372,7 @@ class AnaForm : Form
         string cfgKur = Path.Combine(calisma, "configuration.xml");
 
         calisiyor = true;
-        btnKur.Enabled = false; btnIndir.Enabled = false;
+        btnKur.Enabled = false; btnIndir.Enabled = false; btnGuncelle.Enabled = false;
         foreach (var k in kutular) k.Enabled = false;
         bar.Visible = true; bar.MarqueeAnimationSpeed = 30;
 
@@ -373,8 +382,8 @@ class AnaForm : Form
             int kod = -1; string err = null;
             try
             {
-                // 1) setup.exe: yoksa indir, "İndir / Güncelle"de yenile
-                if (sadeceIndir || !File.Exists(setup))
+                // 1) setup.exe: yoksa indir, "Güncelle"de yenile
+                if (guncelle || !File.Exists(setup))
                 {
                     Durum("setup.exe indiriliyor…");
                     try
@@ -395,8 +404,8 @@ class AnaForm : Form
                     }
                 }
 
-                // 2) Office dosyaları: yoksa indir, "İndir / Güncelle"de en yeni sürüme güncelle
-                if (sadeceIndir || !YerelVar)
+                // 2) Office dosyaları: yoksa indir, "Güncelle"de en yeni sürüme güncelle
+                if (guncelle || !YerelVar)
                 {
                     string onceki = SonSurum();
                     File.WriteAllText(cfgIndir, XmlOlusturUI(true), new UTF8Encoding(false));
@@ -485,7 +494,7 @@ class AnaForm : Form
         string s = SonSurum();
         var t = SurumTarihi();
         string m = "✔ Office dosyaları hazır" + (s != null ? " · " + s : "") + (t.HasValue ? " · " + t.Value.ToString("dd.MM.yyyy") : "");
-        if (Eski()) m = "⚠ Office dosyaları eski (" + (t.HasValue ? t.Value.ToString("dd.MM.yyyy") : "") + ") · \"İndir / Güncelle\" ile yenileyin";
+        if (Eski()) m = "⚠ Office dosyaları eski (" + (t.HasValue ? t.Value.ToString("dd.MM.yyyy") : "") + ") · \"Güncelle\" ile yenileyin";
         return m;
     }
 
@@ -564,7 +573,8 @@ class AnaForm : Form
     {
         calisiyor = false;
         bar.MarqueeAnimationSpeed = 0; bar.Visible = false;
-        btnKur.Enabled = true; btnIndir.Enabled = true;
+        btnKur.Enabled = true;
+        btnIndir.Enabled = !YerelVar; btnGuncelle.Enabled = YerelVar;
         foreach (var k in kutular) k.Enabled = true;
         if (err != null) { hata = true; lblDurum.Text = "Hata: " + err; }
         else if (kod == 0) { basari = true; lblDurum.Text = mesaj ?? (sadeceIndir ? "✔ İndirme tamamlandı." : "✔ Kurulum tamamlandı."); }
@@ -589,7 +599,7 @@ class HakkindaForm : Form
 
         var pb = new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 80), Location = new Point(130, 20) };
         var ad = new Label { Text = "Office Kurulum", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 108), Size = new Size(340, 28) };
-        var sur = new Label { Text = "Sürüm 1.3", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
+        var sur = new Label { Text = "Sürüm 1.4", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
         var haz = new Label { Text = "Hazırlayan: Önsel Özden", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 166), Size = new Size(340, 24) };
         var tamam = new Button { Text = "Tamam", DialogResult = DialogResult.OK, Size = new Size(100, 32), Location = new Point(120, 210), FlatStyle = FlatStyle.Flat, BackColor = t.Vurgu, ForeColor = Color.White };
         tamam.FlatAppearance.BorderSize = 0;
