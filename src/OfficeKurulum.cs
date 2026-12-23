@@ -17,8 +17,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("Office Kurulum")]
 [assembly: AssemblyCompany("Önsel Özden")]
 [assembly: AssemblyCopyright("Hazırlayan: Önsel Özden © 2026")]
-[assembly: AssemblyVersion("1.7.0.0")]
-[assembly: AssemblyFileVersion("1.7.0.0")]
+[assembly: AssemblyVersion("1.8.0.0")]
+[assembly: AssemblyFileVersion("1.8.0.0")]
 
 class Program
 {
@@ -135,7 +135,8 @@ class AnaForm : Form
     readonly string klasor = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
     CheckBox[] kutular;
     Label lblImza, lblBaslik, lblAlt, lblSecim, lblKaynak, lblDurum;
-    YuvarlakButon btnKur, btnIndir, btnGuncelle, btnBastan;
+    YuvarlakButon btnKur, btnOnline, btnIndir, btnGuncelle, btnBastan, sekOnline, sekOffline;
+    bool onlineMod;
     Anahtar chkOtomatik;
     Label lblOtomatik;
     Panel pnlDosya;
@@ -181,7 +182,14 @@ class AnaForm : Form
         Controls.Add(lblImza);
 
         // 1) Office dosyaları kartı
-        pnlDosya = new Panel { Location = new Point(20, y0 + 66), Size = new Size(400, 112) };
+        // Sekmeler: Online kur | Offline kur
+        sekOnline = new YuvarlakButon { Text = "Online kur", Location = new Point(20, y0 + 66), Size = new Size(196, 36), Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+        sekOffline = new YuvarlakButon { Text = "Offline kur", Location = new Point(224, y0 + 66), Size = new Size(196, 36), Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+        sekOnline.Click += delegate { if (!calisiyor) ModUygula(true, true); };
+        sekOffline.Click += delegate { if (!calisiyor) ModUygula(false, true); };
+        Controls.Add(sekOnline); Controls.Add(sekOffline);
+
+        pnlDosya = new Panel { Location = new Point(20, y0 + 112), Size = new Size(400, 112) };
         lblDosya = new Label { Text = "1 · Office dosyaları", Font = new Font("Segoe UI", 10f, FontStyle.Bold), Location = new Point(12, 10), AutoSize = true, BackColor = Color.Transparent };
         lblKaynak = new Label { Location = new Point(14, 34), Size = new Size(376, 20), Font = new Font("Segoe UI", 9f), BackColor = Color.Transparent };
         btnIndir = IkincilButon("İndir", new Point(12, 62), 120);
@@ -206,11 +214,13 @@ class AnaForm : Form
         }
         btnKur = AnaButon("Kur", new Point(12, 172), 130);
         btnKur.Click += delegate { Baslat(false, false, false); };
+        btnOnline = AnaButon("Kur", new Point(12, 172), 376);
+        btnOnline.Click += delegate { OnlineKur(); };
         chkOtomatik = new Anahtar { Location = new Point(160, 182), Checked = OtomatikOku() };
         lblOtomatik = new Label { Text = "İndirme / güncelleme bitince\notomatik kur", AutoSize = true, Location = new Point(204, 175), BackColor = Color.Transparent, Font = new Font("Segoe UI", 9f), Cursor = Cursors.Hand };
         lblOtomatik.Click += delegate { if (chkOtomatik.Enabled) chkOtomatik.Checked = !chkOtomatik.Checked; };
         chkOtomatik.CheckedChanged += delegate { OtomatikYaz(chkOtomatik.Checked); };
-        pnlKart.Controls.AddRange(new Control[] { btnKur, chkOtomatik, lblOtomatik });
+        pnlKart.Controls.AddRange(new Control[] { btnKur, btnOnline, chkOtomatik, lblOtomatik });
         Controls.Add(pnlKart);
 
         int y = y0 + 424;
@@ -230,6 +240,7 @@ class AnaForm : Form
 
         TemaUygula(AyarOku() == "koyu" ? Tema.Koyu : Tema.Acik, false);
         DosyaKontrol();
+        ModUygula(ModOku(), false);
         OnlineKontrolBaslat();
     }
 
@@ -255,7 +266,7 @@ class AnaForm : Form
         Color pasifYazi = koyu ? Color.FromArgb(95, 103, 117) : Color.FromArgb(155, 162, 175);
         Color ikinciZemin = koyu ? Color.FromArgb(27, 38, 58) : Color.FromArgb(226, 235, 255);
         Color ikinciYazi = koyu ? Color.FromArgb(90, 150, 255) : t.Vurgu;
-        foreach (var b in new[] { btnKur })
+        foreach (var b in new[] { btnKur, btnOnline })
         {
             b.Zemin = b.Enabled ? t.Vurgu : pasifZemin;
             b.Yazi = b.Enabled ? Color.White : pasifYazi;
@@ -269,7 +280,7 @@ class AnaForm : Form
         }
     }
 
-    YuvarlakButon[] Butonlar { get { return new[] { btnKur, btnIndir, btnGuncelle, btnBastan }; } }
+    YuvarlakButon[] Butonlar { get { return new[] { btnKur, btnOnline, btnIndir, btnGuncelle, btnBastan }; } }
 
     // ---------- Tema ----------
     void TemaUygula(Tema t, bool kaydet)
@@ -289,6 +300,7 @@ class AnaForm : Form
         pnlDosya.BackColor = t.Kart;
         lblDosya.ForeColor = t.Yazi;
         ButonRenkleri();
+        SekmeRenkleri();
         DurumRengi();
         KaynakRengi();
 
@@ -390,14 +402,14 @@ class AnaForm : Form
         DurumRengi();
     }
 
-    string XmlOlustur(bool indirme, string surum = null)
+    string XmlOlustur(bool indirme, string surum = null, bool cevrimici = false)
     {
         var sb = new StringBuilder();
         sb.AppendLine("<Configuration>");
         sb.Append("  <Add OfficeClientEdition=\"64\" Channel=\"Current\"");
         if (surum != null) sb.Append(" Version=\"" + surum + "\"");
         if (indirme) sb.Append(" SourcePath=\"" + System.Security.SecurityElement.Escape(klasor) + "\"");
-        else if (YerelVar) sb.Append(" SourcePath=\"" + System.Security.SecurityElement.Escape(klasor) + "\" AllowCdnFallback=\"TRUE\"");
+        else if (YerelVar && !cevrimici) sb.Append(" SourcePath=\"" + System.Security.SecurityElement.Escape(klasor) + "\" AllowCdnFallback=\"TRUE\"");
         sb.AppendLine(">");
         sb.AppendLine("    <Product ID=\"O365ProPlusRetail\">");
         sb.AppendLine("      <Language ID=\"tr-tr\" />");
@@ -421,6 +433,84 @@ class AnaForm : Form
         btnIndir.Enabled = !var;
         btnGuncelle.Enabled = var; btnBastan.Enabled = var;
         btnKur.Enabled = var;
+        btnOnline.Enabled = true;
+    }
+
+    static readonly string ModYolu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OfficeKurulum", "mod.txt");
+    static bool ModOku() { try { return File.Exists(ModYolu) && File.ReadAllText(ModYolu).Trim() == "online"; } catch { return false; } }
+    static void ModYaz(bool o) { try { Directory.CreateDirectory(Path.GetDirectoryName(ModYolu)); File.WriteAllText(ModYolu, o ? "online" : "offline"); } catch { } }
+
+    void ModUygula(bool online, bool kaydet)
+    {
+        onlineMod = online;
+        int y0 = 34;
+        pnlDosya.Visible = !online;
+        btnKur.Visible = !online; chkOtomatik.Visible = !online; lblOtomatik.Visible = !online;
+        btnOnline.Visible = online;
+        pnlKart.Location = new Point(20, online ? y0 + 112 : y0 + 234);
+        lblSecim.Text = online ? "Kurulacak programlar" : "2 · Kurulum";
+        int y = pnlKart.Bottom + 10;
+        bar.Location = new Point(20, y);
+        lblDurum.Location = new Point(20, y + 12);
+        ClientSize = new Size(440, y + 58);
+        if (!calisiyor && !hata && !basari)
+            lblDurum.Text = online ? "Office dosyaları saklanmadan internetten kurulur." : "Hazır.";
+        SekmeRenkleri();
+        if (kaydet) ModYaz(online);
+    }
+
+    void SekmeRenkleri()
+    {
+        if (sekOnline == null) return;
+        var t = tema;
+        bool koyu = t == Tema.Koyu;
+        Color pasifZemin = koyu ? Color.FromArgb(30, 35, 44) : Color.FromArgb(234, 237, 242);
+        Color pasifYazi = koyu ? Color.FromArgb(152, 162, 179) : Color.FromArgb(90, 98, 112);
+        sekOnline.Zemin = onlineMod ? t.Vurgu : pasifZemin; sekOnline.Yazi = onlineMod ? Color.White : pasifYazi;
+        sekOffline.Zemin = !onlineMod ? t.Vurgu : pasifZemin; sekOffline.Yazi = !onlineMod ? Color.White : pasifYazi;
+        sekOnline.Invalidate(); sekOffline.Invalidate();
+    }
+
+    // Office dosyalarını saklamadan doğrudan internetten kurar
+    void OnlineKur()
+    {
+        if (!kutular.Any(k => k.Checked)) { MessageBox.Show("En az bir program seçin.", "Office Kurulum"); return; }
+        hata = false; basari = false;
+        calisiyor = true;
+        foreach (var b in Butonlar) b.Enabled = false;
+        foreach (var k in kutular) k.Enabled = false;
+        chkOtomatik.Enabled = false;
+        bar.Visible = true; bar.MarqueeAnimationSpeed = 30;
+        string calisma = Path.Combine(Path.GetTempPath(), "OfficeKurulum");
+        Directory.CreateDirectory(calisma);
+        string cfg = Path.Combine(calisma, "online.xml");
+        File.WriteAllText(cfg, XmlOlustur(false, null, true), new UTF8Encoding(false));
+
+        new Thread(() =>
+        {
+            int kod = -1; string err = null;
+            try
+            {
+                string setup = SetupYolu;
+                if (!File.Exists(setup))
+                {
+                    setup = Path.Combine(calisma, "setup.exe");
+                    Durum("Hazırlanıyor…");
+                    using (var wc = new WebClient())
+                    {
+                        wc.Headers.Add("User-Agent", "Mozilla/5.0");
+                        wc.DownloadFile("https://officecdn.microsoft.com/pr/wsus/setup.exe", setup + ".tmp");
+                    }
+                    if (File.Exists(setup)) File.Delete(setup);
+                    File.Move(setup + ".tmp", setup);
+                }
+                Durum("Kuruluyor (internetten)… İlerleme Office penceresinde.");
+                var psi = new ProcessStartInfo(setup, "/configure \"" + cfg + "\"") { UseShellExecute = false, WorkingDirectory = calisma, CreateNoWindow = true };
+                using (var p = Process.Start(psi)) { p.WaitForExit(); kod = p.ExitCode; }
+            }
+            catch (Exception ex) { err = ex.Message; }
+            BeginInvoke((Action)(() => { Bitti(kod, err, false, kod == 0 && err == null ? "✔ Kurulum tamamlandı." : null); chkOtomatik.Enabled = true; }));
+        }) { IsBackground = true }.Start();
     }
 
     void Baslat(bool sadeceIndir, bool guncelle, bool bastan)
@@ -1004,7 +1094,7 @@ class HakkindaForm : Form
 
         var pb = new PictureBox { Image = Logo.Al(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(80, 80), Location = new Point(130, 20) };
         var ad = new Label { Text = "Office Kurulum", Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 108), Size = new Size(340, 28) };
-        var sur = new Label { Text = "Sürüm 1.7", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
+        var sur = new Label { Text = "Sürüm 1.8", ForeColor = t.Soluk, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 136), Size = new Size(340, 22) };
         var haz = new Label { Text = "Hazırlayan: Önsel Özden", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = t.Yazi, TextAlign = ContentAlignment.MiddleCenter, Location = new Point(0, 166), Size = new Size(340, 24) };
         var tamam = new Button { Text = "Tamam", DialogResult = DialogResult.OK, Size = new Size(100, 32), Location = new Point(120, 210), FlatStyle = FlatStyle.Flat, BackColor = t.Vurgu, ForeColor = Color.White };
         tamam.FlatAppearance.BorderSize = 0;

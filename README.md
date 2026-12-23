@@ -4,7 +4,13 @@ Microsoft 365 Apps (ProPlus, 64 bit, Türkçe) kuran küçük bir Windows progra
 
 ## Özellikler
 
-Program iki bölümden oluşur:
+Üstte iki sekme vardır: **Online kur** ve **Offline kur** (son seçilen sekme hatırlanır).
+
+### Online kur
+- Kurulacak programlar seçilir, **Kur**'a basılır
+- Office dosyaları programın klasörüne kaydedilmez, doğrudan internetten kurulur (setup.exe geçici klasöre iner)
+
+### Offline kur
 
 **1 · Office dosyaları**
 - Hazır dosyaların sürümünü ve indirme tarihini gösterir; açılışta Microsoft'taki son sürüme bakar, yeni sürüm varsa uyarır

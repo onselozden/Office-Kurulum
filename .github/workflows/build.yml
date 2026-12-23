@@ -34,8 +34,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v1.7 *> $null
+          gh release view v1.8 *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create v1.7 --title "Office Kurulum v1.7" --notes "Office-Kurulum.zip dosyasını indir, boş bir klasöre çıkar, Office-Kurulum.exe'yi çalıştır."
+            gh release create v1.8 --title "Office Kurulum v1.8" --notes "Office-Kurulum.zip dosyasını indir, boş bir klasöre çıkar, Office-Kurulum.exe'yi çalıştır."
           }
-          gh release upload v1.7 Office-Kurulum.zip --clobber
+          gh release upload v1.8 Office-Kurulum.zip --clobber
